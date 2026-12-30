@@ -21,7 +21,7 @@ For **Power + Volume down**, a second helper takes over those buttons, keeps the
 
 Press **Power + Volume down**. The screenshot is saved to `Pictures/Screenshots`.
 
-Or from an intent:
+Or from shell:
 
 ```bash
 adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver
