@@ -7,4 +7,10 @@
         <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
         <item name="android:windowLightNavigationBar">?android:attr/isLightTheme</item>
     </style>
+    <!-- PreviewActivity: no splash, no animation, nothing that moves after the first frame. -->
+    <style name="Theme.FYIWSS.Preview" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
 </resources>

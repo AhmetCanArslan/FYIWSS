@@ -30,6 +30,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Opened by the capture helper (shell, holds DUMP). -->
+        <activity
+            android:name=".PreviewActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="behind"
+            android:theme="@style/Theme.FYIWSS.Preview" />
+
         <!-- adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver. DUMP: the shell has it, apps cannot. -->
         <receiver
             android:name=".CaptureReceiver"

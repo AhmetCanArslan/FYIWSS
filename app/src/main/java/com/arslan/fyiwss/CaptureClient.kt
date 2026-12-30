@@ -57,6 +57,7 @@ object CaptureClient {
     }
 
     /** Blocks, so never call it on the main thread. Returns what to tell the user, if anything. */
+    @Synchronized // one temporary file and one preview at a time
     fun capture(context: Context): String? {
         return try {
             ShizukuController.awaitBinder()
@@ -71,10 +72,18 @@ object CaptureClient {
             val pfd = call.get(15, TimeUnit.SECONDS)
             Log.i(TAG, "snap: got pipe, saving")
             // Close the pipe on every path: a leaked read end blocks the helper's writer forever.
-            val saved = ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
-                CapturedImageStore.save(context) { out -> input.copyTo(out) }
+            val picture = PreviewActivity.file(context)
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                    picture.outputStream().use { input.copyTo(it) }
+                }
+                // The system's tool saves it and shows its own preview, so there is nothing left to do.
+                if (picture.length() > 0 && PreviewActivity.screenshot(context, svc)) return null
+                val saved = CapturedImageStore.save(context) { out -> picture.inputStream().use { it.copyTo(out) } }
+                Log.i(TAG, "snap: saved ${saved.name}")
+            } finally {
+                picture.delete()
             }
-            Log.i(TAG, "snap: saved ${saved.name}")
             context.getString(R.string.screenshot_taken)
                 .takeIf { ScreenshotButtons.settings(context).getBoolean("toast", true) }
         } catch (e: TimeoutException) {

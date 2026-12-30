@@ -16,6 +16,30 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
     override fun destroy(): Unit = exitProcess(0)
 
+    override fun openPreview(component: String) {
+        run("am", "start", "--windowingMode", "1", "--activity-no-animation", "-n", component)
+    }
+
+    override fun systemScreenshot(): Boolean {
+        // shortcut: only the main user's usual folders; elsewhere the app also saves its own copy.
+        val folders = listOf("Pictures", "DCIM").map { java.io.File("/storage/emulated/0/$it/Screenshots") }
+        fun pictures() = folders.flatMap { folder ->
+            folder.list().orEmpty().filterNot { it.startsWith(".") }.map { "$folder/$it" } // "." is still pending
+        }.toSet()
+        val before = pictures()
+        run("input", "keyevent", "KEYCODE_SYSRQ")
+        repeat(40) {
+            Thread.sleep(100)
+            if ((pictures() - before).isNotEmpty()) return true
+        }
+        return false
+    }
+
+    private fun run(vararg command: String) {
+        ProcessBuilder(*command).redirectErrorStream(true)
+            .redirectOutput(java.io.File("/dev/null")).start().waitFor()
+    }
+
     override fun capture(): ParcelFileDescriptor {
         val bitmap = try {
             captureWithScreenCapture()
@@ -350,7 +374,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
     companion object {
         /** Bump whenever this file changes; Shizuku keeps the old helper across app updates otherwise. */
-        const val HELPER_VERSION = 31
+        const val HELPER_VERSION = 32
 
         /** Normal captures answer in well under a second; HyperOS never answers for protected windows. */
         private const val QUICK_WAIT_MS = 3000L
