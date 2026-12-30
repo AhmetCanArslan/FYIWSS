@@ -86,5 +86,8 @@ android {
 }
 
 dependencies {
+    val shizuku = "13.1.5"
+    implementation("dev.rikka.shizuku:api:$shizuku")
+    implementation("dev.rikka.shizuku:provider:$shizuku")
 
 }
