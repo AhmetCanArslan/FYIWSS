@@ -12,7 +12,6 @@
     <string name="error_helper_slow">The phone was too busy to take the capture. Try again.</string>
     <string name="error_capture_timeout">The system did not answer the capture request. The screen may be locked or off.</string>
     <string name="ready">Shizuku connected. Ready to capture.</string>
-    <string name="tagline">Screenshots without the phone\'s own screenshot tool.</string>
     <string name="buttons_hint">Power + volume down takes the screenshot. It is saved to Pictures/Screenshots.</string>
     <string name="install_shizuku">Install Shizuku</string>
     <string name="get_shizuku">Get Shizuku</string>
