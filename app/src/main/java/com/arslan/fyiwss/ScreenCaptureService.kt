@@ -46,6 +46,12 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         exemptHiddenApis()
         val screenCapture = Class.forName("android.window.ScreenCapture")
 
+        // Android 17: IWindowManager.screenCapture(ScreenCaptureParams, IScreenCaptureCallback).
+        val params = runCatching { buildParams() }.getOrNull()
+        if (params != null && hasScreenCaptureBinder()) {
+            return captureWithCallback(params)
+        }
+
         // Android 17 also keeps the old path, renamed to ScreenCaptureInternal.
         if (runCatching { Class.forName(INTERNAL_CLASS) }.isSuccess) {
             return captureWithInternalApi()
@@ -98,6 +104,143 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
     }
 
     /**
+     * Android 17 ScreenCaptureParams. Constructor order (verified on API 37):
+     * (displayId, secureContentPolicy, pixelFormat, captureMode, protectedContentPolicy,
+     * useDisplayInstallationOrientation, preserveDisplayColors, includeSystemOverlays).
+     */
+    private fun buildParams(): Any {
+        val paramsClass = Class.forName(PARAMS_CLASS)
+        val ctor = paramsClass.getDeclaredConstructor(
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+        return ctor.newInstance(
+            0, // displayId
+            1, // SECURE_CONTENT_POLICY_CAPTURE
+            android.graphics.PixelFormat.RGBA_8888,
+            0, // CAPTURE_MODE_NONE
+            1, // PROTECTED_CONTENT_POLICY_CAPTURE
+            false, // useDisplayInstallationOrientation
+            true, // preserveDisplayColors
+            true, // includeSystemOverlays
+        )
+    }
+
+    private fun hasScreenCaptureBinder(): Boolean = runCatching {
+        windowManager().javaClass.methods.any { it.name == "screenCapture" && it.parameterCount == 2 }
+    }.getOrDefault(false)
+
+    /** Android 17: system_server does the capture and reports back through a Binder callback. */
+    private fun captureWithCallback(params: Any): Bitmap {
+        val service = windowManager()
+        val method = service.javaClass.methods
+            .first { it.name == "screenCapture" && it.parameterCount == 2 }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+        var result: Any? = null
+        var failure = 0
+        val binder = CaptureCallback(
+            onResult = {
+                if (delivered.compareAndSet(false, true)) {
+                    result = it
+                    latch.countDown()
+                } else {
+                    closeBufferQuietly(it)
+                }
+            },
+            onFailure = {
+                if (delivered.compareAndSet(false, true)) {
+                    failure = it
+                    latch.countDown()
+                }
+            },
+        )
+        // The binder signature needs IScreenCaptureCallback, and Parcel.writeStrongInterface needs
+        // an IInterface whose asBinder() returns the real Binder that system_server will call back.
+        val callbackInterface = Class.forName("android.window.IScreenCaptureCallback")
+        val callback = java.lang.reflect.Proxy.newProxyInstance(
+            callbackInterface.classLoader,
+            arrayOf(callbackInterface),
+        ) { _, method, _ ->
+            if (method.name == "asBinder") binder else null
+        }
+        method.invoke(service, params, callback)
+
+        // The client gives up at 15 s; answer with the helper's own reason before that.
+        if (!latch.await(12, java.util.concurrent.TimeUnit.SECONDS)) {
+            throw IllegalStateException(
+                "The system did not answer the capture request within 12 s (the screen may be locked or off)",
+            )
+        }
+
+        val outcome = result
+            ?: throw IllegalStateException("ScreenCapture failed (error code $failure)")
+        val buffer = outcome.javaClass.getMethod("getHardwareBuffer").invoke(outcome)
+            ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
+        android.util.Log.i("FYIWSS", "used IWindowManager.screenCapture")
+        return hardwareBufferToBitmap(buffer)
+    }
+
+    /** A result that arrives after the timeout still owns a HardwareBuffer; release it. */
+    private fun closeBufferQuietly(result: Any?) {
+        if (result == null) return
+        runCatching {
+            val buffer = result.javaClass.getMethod("getHardwareBuffer").invoke(result)
+            (buffer as? android.hardware.HardwareBuffer)?.close()
+        }
+    }
+
+    /** IScreenCaptureCallback.onSuccess(ScreenCaptureResult) / onFailure(int). */
+    private class CaptureCallback(
+        private val onResult: (Any?) -> Unit,
+        private val onFailure: (Int) -> Unit,
+    ) : android.os.Binder() {
+
+        init {
+            attachInterface(null, DESCRIPTOR)
+        }
+
+        override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean {
+            if (code == 1 || code == 2) {
+                val start = data.dataPosition()
+                val enforced = runCatching { data.enforceInterface(DESCRIPTOR) }.isSuccess
+                if (!enforced) data.setDataPosition(start)
+                try {
+                    // AIDL order: onSuccess(ScreenCaptureResult) is code 1, onFailure(int) is code 2.
+                    if (code == 1) readResult(data) else onFailure(data.readInt())
+                } catch (e: Exception) {
+                    android.util.Log.w("FYIWSS", "callback parse failed: $e")
+                    onFailure(-1)
+                }
+                return true
+            }
+            return super.onTransact(code, data, reply, flags)
+        }
+
+        private fun readResult(data: android.os.Parcel) {
+            val cls = Class.forName("android.window.ScreenCapture\$ScreenCaptureResult")
+            val start = data.dataPosition()
+            val creator = runCatching { cls.getField("CREATOR").get(null) }.getOrNull()
+            val typed = runCatching {
+                android.os.Parcel::class.java
+                    .getMethod("readTypedObject", android.os.Parcelable.Creator::class.java)
+                    .invoke(data, creator)
+            }.getOrNull()
+            if (typed != null) {
+                onResult(typed)
+                return
+            }
+            data.setDataPosition(start)
+            onResult(data.readParcelable<android.os.Parcelable>(cls.classLoader))
+        }
+
+        private companion object {
+            const val DESCRIPTOR = "android.window.IScreenCaptureCallback"
+        }
+    }
+
+    /**
      * Android 17: IWindowManager.captureDisplay(displayId, ScreenCaptureInternal.DisplayCaptureArgs,
      * ScreenCaptureInternal.ScreenCaptureListener). The classes were moved and renamed, but this is
      * still the binder path where system_server performs the capture.
@@ -132,6 +275,22 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         return Class.forName("android.view.IWindowManager\$Stub")
             .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
             ?: throw IllegalStateException("IWindowManager is not available")
+    }
+
+    private fun hardwareBufferToBitmap(buffer: Any): Bitmap {
+        val hardware = buffer as android.hardware.HardwareBuffer
+        try {
+            val wrapped = android.graphics.Bitmap.wrapHardwareBuffer(hardware, null)
+                ?: throw IllegalStateException("Could not wrap the screenshot buffer")
+            try {
+                return wrapped.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: throw IllegalStateException("Could not copy the screenshot into memory")
+            } finally {
+                wrapped.recycle()
+            }
+        } finally {
+            hardware.close()
+        }
     }
 
     /**
@@ -387,5 +546,6 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
                 "Some phone makers (for example Xiaomi with HyperOS) block this, and FYIWSS cannot get around it."
 
         private const val INTERNAL_CLASS = "android.window.ScreenCaptureInternal"
+        private const val PARAMS_CLASS = "android.window.ScreenCapture\$ScreenCaptureParams"
     }
 }
