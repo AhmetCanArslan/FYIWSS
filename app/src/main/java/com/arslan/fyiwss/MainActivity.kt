@@ -1,5 +1,6 @@
 package com.arslan.fyiwss
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -16,6 +17,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
+        // For the toasts after a capture; does nothing once granted.
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         findViewById<Switch>(R.id.buttons).apply {
             isChecked = ScreenshotButtons.isOn(context)
             setOnCheckedChangeListener { _, on ->
