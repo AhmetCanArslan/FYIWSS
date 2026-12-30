@@ -46,6 +46,10 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            vcsInfo.include = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (releaseKeystoreProperties.exists()) {
                 signingConfigs.getByName("release")
             } else {
@@ -64,6 +68,10 @@ android {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
+
+    // Nothing reads these at run time.
+    packaging { resources.excludes += listOf("kotlin/**", "META-INF/**", "DebugProbesKt.bin", "kotlin-tooling-metadata.json") }
+    dependenciesInfo { includeInApk = false }
 
     applicationVariants.all {
         outputs.all {
