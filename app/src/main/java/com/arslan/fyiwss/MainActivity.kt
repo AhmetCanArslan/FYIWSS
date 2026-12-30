@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -35,6 +37,8 @@ class MainActivity : Activity() {
             val command = getString(R.string.adb_command)
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", command))
         }
+        link(R.id.github, "https://github.com/AhmetCanArslan/FYIWSS")
+        link(R.id.coffee, "https://buymeacoffee.com/ahmetcanarslan")
         ScreenshotButtons.onChange = ::render
         shizuku.add()
     }
@@ -51,6 +55,11 @@ class MainActivity : Activity() {
         ScreenshotButtons.onChange = null
         super.onDestroy()
     }
+
+    private fun link(button: Int, url: String) =
+        findViewById<Button>(button).setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } // no browser
+        }
 
     private fun render() {
         val openShizuku = { runCatching { startActivity(ShizukuController.openIntent(this)) }; Unit }
