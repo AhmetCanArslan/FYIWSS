@@ -48,7 +48,13 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
         val listener = createCaptureListener(screenCapture)
         val args = buildCaptureArgs()
-        val buffer = captureThroughWindowManager(args, listener)
+        val wms = runCatching { captureThroughWindowManager(args, listener) }
+            .onFailure { android.util.Log.w("FYIWSS", "WMS capture failed: $it") }
+        val buffer = wms.getOrNull()
+            // Only if the window manager has no captureDisplay at all.
+            ?: runCatching { captureDirect(screenCapture, args, listener) }
+                .onFailure { android.util.Log.w("FYIWSS", "direct capture failed: $it") }
+                .getOrNull()
             ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
         return toSoftwareBitmap(buffer)
     }
@@ -99,6 +105,20 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         val method = service.javaClass.methods
             .firstOrNull { it.name == "captureDisplay" && it.parameterCount == 3 } ?: return null
         method.invoke(service, 0, args, listener)
+        return readBuffer(listener)
+    }
+
+    /** Fallback if the binder proxy disappears: call ScreenCapture.captureDisplay directly. */
+    private fun captureDirect(screenCapture: Class<*>, args: Any, listener: Any): Any? {
+        val method = screenCapture.methods
+            .firstOrNull { it.name == "captureDisplay" && it.parameterCount == 2 } ?: return null
+        // It takes DisplayCaptureArgs, not the CaptureArgs the window manager takes.
+        val wanted = method.parameterTypes[0]
+        val directArgs = if (wanted.isInstance(args)) args else {
+            val builder = Class.forName(wanted.name + "\$Builder")
+            buildWith(builder) ?: throw IllegalStateException("Cannot build ${wanted.name}")
+        }
+        method.invoke(null, directArgs, listener)
         return readBuffer(listener)
     }
 
