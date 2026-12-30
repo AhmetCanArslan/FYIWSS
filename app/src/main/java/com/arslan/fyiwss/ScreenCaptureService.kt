@@ -57,6 +57,11 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
             return captureWithInternalApi()
         }
 
+        // Direct ScreenCapture.capture() (needs ApplicationSharedMemory, so usually fails in a helper).
+        if (params != null) {
+            return captureWithParamsApi(screenCapture, params)
+        }
+
         val listener = createCaptureListener(screenCapture)
         val args = buildCaptureArgs()
         val wms = runCatching { captureThroughWindowManager(args, listener) }
@@ -275,6 +280,36 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         return Class.forName("android.view.IWindowManager\$Stub")
             .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
             ?: throw IllegalStateException("IWindowManager is not available")
+    }
+
+    /** Last resort on 17: the direct call needs ApplicationSharedMemory, so it normally fails. */
+    private fun captureWithParamsApi(screenCapture: Class<*>, params: Any): Bitmap {
+        val capture = screenCapture.methods.first { it.name == "capture" && it.parameterCount == 3 }
+        val receiverInterface = Class.forName("android.os.OutcomeReceiver")
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: Any? = null
+        var error: Any? = null
+        val receiver = java.lang.reflect.Proxy.newProxyInstance(
+            receiverInterface.classLoader,
+            arrayOf(receiverInterface),
+        ) { _, method, args ->
+            when (method.name) {
+                "onResult" -> result = args?.getOrNull(0)
+                "onError" -> error = args?.getOrNull(0)
+            }
+            latch.countDown()
+            null
+        }
+        val executor = java.util.concurrent.Executor { it.run() }
+        capture.invoke(null, params, executor, receiver)
+        latch.await(15, java.util.concurrent.TimeUnit.SECONDS)
+        val outcome = result
+            ?: throw IllegalStateException(
+                "ScreenCapture.capture returned no result" + if (error != null) " (error code $error)" else "",
+            )
+        val buffer = outcome.javaClass.getMethod("getHardwareBuffer").invoke(outcome)
+            ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
+        return hardwareBufferToBitmap(buffer)
     }
 
     private fun hardwareBufferToBitmap(buffer: Any): Bitmap {
