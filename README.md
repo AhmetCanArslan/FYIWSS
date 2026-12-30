@@ -37,6 +37,10 @@ Android 14+ and Shizuku.
 - DRM-protected video cannot be captured.
 - Some phones (for example Xiaomi with HyperOS) block capturing protected screens.
 
+## Disclaimer
+
+FYIWSS is an experimental project made for learning and testing. It comes with no warranty, and you use it at your own risk. You are responsible for following the law and the terms of the apps you use it with; do not capture or share content you have no right to. The developer is not liable for any damage or consequences, to the extent permitted by law. Not affiliated with Google or Shizuku.
+
 ## License
 
 GPL-3.0. The launcher icon's Android robot is modified from work created and shared by Google, used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
