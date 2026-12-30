@@ -23,6 +23,11 @@ class MainActivity : Activity() {
                 render()
             }
         }
+        findViewById<Switch>(R.id.toast).apply {
+            val settings = ScreenshotButtons.settings(context)
+            isChecked = settings.getBoolean("toast", true)
+            setOnCheckedChangeListener { _, on -> settings.edit().putBoolean("toast", on).apply() }
+        }
         findViewById<Button>(R.id.copy).setOnClickListener {
             val command = getString(R.string.adb_command)
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", command))

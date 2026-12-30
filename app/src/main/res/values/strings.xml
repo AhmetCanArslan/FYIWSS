@@ -3,6 +3,7 @@
     <string name="shizuku_not_running">Shizuku is not running. Start it first.</string>
     <string name="shizuku_permission_missing">Shizuku permission not granted. Open FYIWSS and grant it.</string>
     <string name="screenshot_taken">Screenshot taken</string>
+    <string name="toast_switch">Show a message after a screenshot</string>
     <string name="screenshot_failed">Screenshot failed: %1$s</string>
     <string name="error_create_file">Could not create the image file</string>
     <string name="error_open_file">Could not open the image file</string>

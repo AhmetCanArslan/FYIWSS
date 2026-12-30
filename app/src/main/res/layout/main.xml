@@ -56,6 +56,15 @@
             android:text="@string/buttons_failed"
             android:textColor="?android:attr/colorError" />
 
+        <Switch
+            android:id="@+id/toast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:minHeight="48dp"
+            android:text="@string/toast_switch"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
         <TextView
             android:id="@+id/adb_command"
             android:layout_width="match_parent"

@@ -76,6 +76,7 @@ object CaptureClient {
             }
             Log.i(TAG, "snap: saved ${saved.name}")
             context.getString(R.string.screenshot_taken)
+                .takeIf { ScreenshotButtons.settings(context).getBoolean("toast", true) }
         } catch (e: TimeoutException) {
             Log.w(TAG, "snap timed out", e)
             disconnect(context, remove = true)
