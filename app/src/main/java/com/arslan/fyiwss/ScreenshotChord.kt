@@ -78,5 +78,25 @@ internal class ScreenshotChord(
         private const val REPEAT_START_MS = 400L
         private const val REPEAT_MS = 50L
         private const val NEVER = Long.MAX_VALUE
+
+        /**
+         * The devices to grab, from the output of `getevent -p`: those with only power and volume
+         * keys. Null when they do not cover the combination, or while one of the keys is held
+         * (marked `*`), because the system would never see its release.
+         *
+         * shortcut: a phone whose volume keys share a device with other keys is not supported;
+         * upgrade by mapping those keys too.
+         */
+        fun buttonDevices(getevent: String): List<String>? {
+            val found = getevent.split(Regex("add device \\d+: ")).drop(1).mapNotNull { device ->
+                val keys = Regex("KEY \\(0001\\):((?:\\s+[0-9a-f]{4}\\*?(?![0-9a-f(]))+)").find(device)
+                    ?.groupValues?.get(1)?.trim()?.split(Regex("\\s+")) ?: return@mapNotNull null
+                val codes = keys.map { it.removeSuffix("*").toInt(16) }
+                if (!setOf(VOLUME_DOWN, VOLUME_UP, POWER).containsAll(codes)) return@mapNotNull null
+                Triple(device.lineSequence().first().trim(), codes, keys.any { it.endsWith("*") })
+            }
+            val covered = found.flatMap { it.second }
+            return found.map { it.first }.takeIf { POWER in covered && VOLUME_DOWN in covered && found.none { it.third } }
+        }
     }
 }

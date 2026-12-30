@@ -88,4 +88,19 @@ class ScreenshotChordTest {
         assertEquals(emptyList<Pair<Int, Int>>(), sent)
     }
 
+    private fun device(n: Int, keys: String) =
+        "add device $n: /dev/input/event$n\n  name:     \"dev$n\"\n  events:\n$keys  input props:\n    <none>\n"
+
+    @Test fun `only devices with nothing but power and volume keys are taken`() {
+        val touch = device(4, "    KEY (0001): 008f  0145  014a \n    ABS (0003): 0000  : value 0, min 0, max 4095\n")
+        val split = device(2, "    KEY (0001): 0072 \n") + touch + device(1, "    KEY (0001): 0074 \n") + device(0, "    KEY (0001): 0073 \n")
+        assertEquals(listOf("/dev/input/event2", "/dev/input/event1", "/dev/input/event0"), ScreenshotChord.buttonDevices(split))
+        assertEquals(listOf("/dev/input/event3"), ScreenshotChord.buttonDevices(touch + device(3, "    KEY (0001): 0072  0073  0074 \n    SW  (0005): 0000 \n")))
+    }
+
+    @Test fun `no devices while a key is held or one is missing`() {
+        assertNull(ScreenshotChord.buttonDevices(device(1, "    KEY (0001): 0074*\n") + device(2, "    KEY (0001): 0072 \n")))
+        assertNull(ScreenshotChord.buttonDevices(device(1, "    KEY (0001): 0074 \n") + device(2, "    KEY (0001): 0072  02fe \n")))
+        assertNull(ScreenshotChord.buttonDevices(""))
+    }
 }
