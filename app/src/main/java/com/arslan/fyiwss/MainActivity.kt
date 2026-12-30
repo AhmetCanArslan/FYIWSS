@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.Switch
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -15,10 +16,18 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
+        findViewById<Switch>(R.id.buttons).apply {
+            isChecked = ScreenshotButtons.isOn(context)
+            setOnCheckedChangeListener { _, on ->
+                ScreenshotButtons.setOn(context, on)
+                render()
+            }
+        }
         findViewById<Button>(R.id.copy).setOnClickListener {
             val command = getString(R.string.adb_command)
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", command))
         }
+        ScreenshotButtons.onChange = ::render
         shizuku.add()
     }
 
@@ -29,6 +38,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         shizuku.remove()
+        ScreenshotButtons.onChange = null
         super.onDestroy()
     }
 
@@ -40,6 +50,9 @@ class MainActivity : Activity() {
             !ShizukuController.allowed() -> show(R.string.allow_in_shizuku, R.string.allow, ShizukuController::requestPermission)
             else -> show(R.string.ready)
         }
+        findViewById<View>(R.id.buttons).isEnabled = ShizukuController.running() && ShizukuController.allowed()
+        findViewById<View>(R.id.buttons_failed).visibility =
+            if (ScreenshotButtons.isOn(this) && ScreenshotButtons.failed) View.VISIBLE else View.GONE
     }
 
     private fun show(status: Int, action: Int? = null, onClick: () -> Unit = {}) {

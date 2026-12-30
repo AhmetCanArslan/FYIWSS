@@ -13,12 +13,15 @@
     <string name="error_capture_timeout">The system did not answer the capture request. The screen may be locked or off.</string>
     <string name="ready">Shizuku connected. Ready to capture.</string>
     <string name="tagline">Screenshots without the phone\'s own screenshot tool.</string>
+    <string name="buttons_hint">Power + volume down takes the screenshot. It is saved to Pictures/Screenshots.</string>
     <string name="install_shizuku">Install Shizuku</string>
     <string name="get_shizuku">Get Shizuku</string>
     <string name="start_shizuku">Start Shizuku</string>
     <string name="open_shizuku">Open Shizuku</string>
     <string name="allow_in_shizuku">Allow FYIWSS in Shizuku</string>
     <string name="allow">Allow</string>
+    <string name="buttons_switch">Override original screenshot behaviour</string>
+    <string name="buttons_failed">Couldn\'t take over the buttons. Another app may be using them.</string>
     <string name="title" translatable="false">F@ck You, I Want to Screenshot</string>
     <string name="adb_command" translatable="false">adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver</string>
     <string name="copy">Copy</string>
