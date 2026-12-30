@@ -59,10 +59,47 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         return toSoftwareBitmap(buffer)
     }
 
-    /** ScreenCapture.CaptureArgs.Builder on Android 14-16. */
-    private fun buildCaptureArgs(): Any =
-        buildWith(Class.forName("android.window.ScreenCapture\$CaptureArgs\$Builder"))
-            ?: throw IllegalStateException("Cannot build the capture arguments")
+    /**
+     * ScreenCapture.CaptureArgs.Builder on Android 14-16. Android 17 may hide or move the
+     * nested builder, so try the known names, then discover whatever builder the class has.
+     */
+    private fun buildCaptureArgs(): Any {
+        val known = listOf(
+            "android.window.ScreenCapture\$CaptureArgs\$Builder",
+            "android.window.ScreenCapture\$DisplayCaptureArgs\$Builder",
+            "android.window.ScreenCapture\$ScreenshotArgs\$Builder",
+            "android.window.ScreenCapture\$Builder",
+        )
+        val tried = mutableListOf<String>()
+        for (name in known) {
+            val builderClass = runCatching { Class.forName(name) }.getOrNull() ?: continue
+            tried += name
+            buildWith(builderClass)?.let {
+                android.util.Log.i("FYIWSS", "capture args via $name")
+                return it
+            }
+        }
+
+        // Last resort: whatever nested class of ScreenCapture can build capture arguments.
+        val outer = runCatching { Class.forName("android.window.ScreenCapture") }.getOrNull()
+        val nested = runCatching {
+            outer?.declaredClasses?.filter {
+                it.simpleName.contains("Builder") && it.name.contains("Capture")
+            }?.map { it.name } ?: emptyList()
+        }.getOrDefault(emptyList())
+        for (name in nested) {
+            val builderClass = runCatching { Class.forName(name) }.getOrNull() ?: continue
+            tried += name
+            buildWith(builderClass)?.let {
+                android.util.Log.i("FYIWSS", "capture args via discovered $name")
+                return it
+            }
+        }
+        throw IllegalStateException(
+            "No capture-args builder found on this Android version. Tried: " +
+                (tried + nested).distinct().joinToString(),
+        )
+    }
 
     private fun buildWith(builderClass: Class<*>): Any? {
         val builder = newBuilder(builderClass) ?: return null
@@ -94,9 +131,88 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         }
     }
 
-    private fun createCaptureListener(screenCapture: Class<*>): Any =
-        screenCapture.getDeclaredMethod("createSyncCaptureListener").apply { isAccessible = true }.invoke(null)
-            ?: throw IllegalStateException("No synchronous capture listener")
+    private fun createCaptureListener(screenCapture: Class<*>): Any {
+        runCatching {
+            screenCapture.getDeclaredMethod("createSyncCaptureListener")
+                .apply { isAccessible = true }.invoke(null)
+        }.getOrNull()?.let { return it }
+
+        // The nested listener classes move between releases; discover them instead of naming them.
+        val nested = runCatching { screenCapture.declaredClasses.map { it.name } }
+            .getOrElse {
+                android.util.Log.w("FYIWSS", "cannot list ScreenCapture classes: $it")
+                emptyList()
+            }
+        for (name in nested.filter { it.contains("Listener", true) }) {
+            val cls = runCatching { Class.forName(name) }.getOrNull() ?: continue
+            runCatching {
+                cls.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+            }.getOrNull()?.let {
+                android.util.Log.i("FYIWSS", "capture listener via $name")
+                return it
+            }
+        }
+
+        val named = runCatching {
+            Class.forName("android.window.ScreenCapture\$SynchronousScreenCaptureListener")
+                .getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        }.getOrNull()
+        if (named != null) return named
+
+        logScreenCaptureApi(screenCapture, nested)
+        throw IllegalStateException(
+            "No capture listener found on this Android version. ScreenCapture classes: $nested",
+        )
+    }
+
+    /** Writes the real API surface to logcat so the next build can target it. */
+    private fun logScreenCaptureApi(screenCapture: Class<*>, nested: List<String>) {
+        runCatching {
+            screenCapture.declaredMethods.forEach {
+                android.util.Log.i("FYIWSS", "SC method: $it")
+            }
+            screenCapture.declaredFields.forEach { field ->
+                val value = runCatching {
+                    if (java.lang.reflect.Modifier.isStatic(field.modifiers)) {
+                        field.isAccessible = true
+                        field.get(null)?.toString()
+                    } else null
+                }.getOrNull()
+                android.util.Log.i("FYIWSS", "SC field: ${field.name} = $value")
+            }
+            nested.forEach { name ->
+                val cls = runCatching { Class.forName(name) }.getOrNull() ?: return@forEach
+                cls.declaredConstructors.forEach {
+                    android.util.Log.i("FYIWSS", "$name ctor: $it")
+                }
+                cls.declaredMethods.forEach {
+                    android.util.Log.i("FYIWSS", "$name method: $it")
+                }
+                cls.declaredFields.forEach { field ->
+                    val value = runCatching {
+                        if (java.lang.reflect.Modifier.isStatic(field.modifiers)) {
+                            field.isAccessible = true
+                            field.get(null)?.toString()
+                        } else null
+                    }.getOrNull()
+                    android.util.Log.i("FYIWSS", "$name field: ${field.name} = $value")
+                }
+            }
+            android.util.Log.i(
+                "FYIWSS",
+                "OutcomeReceiver interface: " + runCatching {
+                    Class.forName("android.os.OutcomeReceiver").isInterface
+                }.getOrDefault(false),
+            )
+            val wm = Class.forName("android.view.WindowManagerGlobal")
+                .getMethod("getWindowManagerService").invoke(null)
+            wm.javaClass.methods.filter { it.name.contains("capture", true) }.forEach {
+                android.util.Log.i("FYIWSS", "WMS method: $it")
+            }
+        }.onFailure {
+            android.util.Log.w("FYIWSS", "API dump failed: $it")
+        }
+    }
 
     /** The path that works on 14+: system_server performs the capture, so the uid check passes. */
     private fun captureThroughWindowManager(args: Any, listener: Any): Any? {
