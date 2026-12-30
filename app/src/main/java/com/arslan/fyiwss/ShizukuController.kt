@@ -2,14 +2,22 @@ package com.arslan.fyiwss
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.Uri
 import rikka.shizuku.Shizuku
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** The capture helper runs inside Shizuku as the shell user. */
 internal object ShizukuController {
+
+    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+
+    // Defined by the Shizuku manager app. Forks must keep it for client apps to work, so it finds
+    // the official app and any fork alike, without relying on a package name.
+    private const val SHIZUKU_API_PERMISSION = "moe.shizuku.manager.permission.API_V23"
 
     fun running(): Boolean = Shizuku.pingBinder()
 
@@ -37,4 +45,16 @@ internal object ShizukuController {
     fun unbind(context: Context, connection: ServiceConnection, remove: Boolean) =
         Shizuku.unbindUserService(args(context), connection, remove)
 
+    /** Package of the installed Shizuku app (official or a fork), or null if none is installed. */
+    private fun manager(context: Context): String? =
+        runCatching { context.packageManager.getPermissionInfo(SHIZUKU_API_PERMISSION, 0).packageName }.getOrNull()
+
+    /** True when a Shizuku app is installed, or a Shizuku service without an app (Sui) is running. */
+    fun installed(context: Context): Boolean = manager(context) != null || running()
+
+    /** Opens the Shizuku app, or the official one's Play Store page when none is installed. */
+    fun openIntent(context: Context): Intent =
+        (manager(context)?.let { context.packageManager.getLaunchIntentForPackage(it) }
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$SHIZUKU_PACKAGE")))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
