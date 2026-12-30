@@ -6,6 +6,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import java.lang.reflect.InvocationTargetException
 import kotlin.concurrent.thread
+import kotlin.system.exitProcess
 
 /**
  * Runs inside the Shizuku user-service process as the shell user, which holds the
@@ -13,6 +14,8 @@ import kotlin.concurrent.thread
  * APIs through reflection, so every step reports a readable reason when it fails.
  */
 class ScreenCaptureService : IScreenCaptureHelper.Stub() {
+
+    override fun destroy(): Unit = exitProcess(0)
 
     override fun capture(): ParcelFileDescriptor {
         val bitmap = try {
@@ -572,7 +575,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
     companion object {
         /** Bump whenever this file changes; Shizuku keeps the old helper across app updates otherwise. */
-        const val HELPER_VERSION = 27
+        const val HELPER_VERSION = 28
 
         /** Normal captures answer in well under a second; HyperOS never answers for protected windows. */
         private const val QUICK_WAIT_MS = 3000L

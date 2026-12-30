@@ -5,4 +5,7 @@ interface IScreenCaptureHelper {
     // a pipe that carries one PNG. Throws IllegalStateException with a reason on failure.
     ParcelFileDescriptor capture() = 2;
 
+    // Shizuku calls this code to end the helper process.
+    void destroy() = 16777114;
+
 }
