@@ -66,6 +66,17 @@ internal object ShizukuController {
     fun unbind(context: Context, connection: ServiceConnection, remove: Boolean) =
         Shizuku.unbindUserService(args(context), connection, remove)
 
+    // A daemon: it keeps running after the app's own process is gone.
+    private fun buttonArgs(context: Context) =
+        Shizuku.UserServiceArgs(ComponentName(context.packageName, ScreenshotButtonService::class.java.name))
+            .daemon(true).processNameSuffix("buttons").version(ScreenshotButtonService.VERSION)
+
+    fun bindButtons(context: Context, connection: ServiceConnection) =
+        Shizuku.bindUserService(buttonArgs(context), connection)
+
+    fun unbindButtons(context: Context, connection: ServiceConnection) =
+        Shizuku.unbindUserService(buttonArgs(context), connection, true)
+
     /** Package of the installed Shizuku app (official or a fork), or null if none is installed. */
     private fun manager(context: Context): String? =
         runCatching { context.packageManager.getPermissionInfo(SHIZUKU_API_PERMISSION, 0).packageName }.getOrNull()
