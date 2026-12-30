@@ -330,47 +330,10 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         }
     }
 
-    /**
-     * ScreenCapture.CaptureArgs.Builder on Android 14-16. Android 17 may hide or move the
-     * nested builder, so try the known names, then discover whatever builder the class has.
-     */
-    private fun buildCaptureArgs(): Any {
-        val known = listOf(
-            "android.window.ScreenCapture\$CaptureArgs\$Builder",
-            "android.window.ScreenCapture\$DisplayCaptureArgs\$Builder",
-            "android.window.ScreenCapture\$ScreenshotArgs\$Builder",
-            "android.window.ScreenCapture\$Builder",
-        )
-        val tried = mutableListOf<String>()
-        for (name in known) {
-            val builderClass = runCatching { Class.forName(name) }.getOrNull() ?: continue
-            tried += name
-            buildWith(builderClass)?.let {
-                android.util.Log.i("FYIWSS", "capture args via $name")
-                return it
-            }
-        }
-
-        // Last resort: whatever nested class of ScreenCapture can build capture arguments.
-        val outer = runCatching { Class.forName("android.window.ScreenCapture") }.getOrNull()
-        val nested = runCatching {
-            outer?.declaredClasses?.filter {
-                it.simpleName.contains("Builder") && it.name.contains("Capture")
-            }?.map { it.name } ?: emptyList()
-        }.getOrDefault(emptyList())
-        for (name in nested) {
-            val builderClass = runCatching { Class.forName(name) }.getOrNull() ?: continue
-            tried += name
-            buildWith(builderClass)?.let {
-                android.util.Log.i("FYIWSS", "capture args via discovered $name")
-                return it
-            }
-        }
-        throw IllegalStateException(
-            "No capture-args builder found on this Android version. Tried: " +
-                (tried + nested).distinct().joinToString(),
-        )
-    }
+    /** ScreenCapture.CaptureArgs.Builder on Android 14-16. */
+    private fun buildCaptureArgs(): Any =
+        buildWith(Class.forName("android.window.ScreenCapture\$CaptureArgs\$Builder"))
+            ?: throw IllegalStateException("Cannot build the capture arguments")
 
     private fun buildWith(builderClass: Class<*>): Any? {
         val builder = newBuilder(builderClass) ?: return null
