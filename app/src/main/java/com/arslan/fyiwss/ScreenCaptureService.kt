@@ -50,13 +50,46 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         val args = buildCaptureArgs()
         val wms = runCatching { captureThroughWindowManager(args, listener) }
             .onFailure { android.util.Log.w("FYIWSS", "WMS capture failed: $it") }
-        val buffer = wms.getOrNull()
+        val buffer = when {
+            wms.getOrNull() != null -> wms.getOrNull()
+            // HyperOS (Xiaomi 14, Android 15) refuses in system_server without calling the listener.
+            // Do not fall back to the direct call: from the shell uid it only returns black.
+            wms.exceptionOrNull() is CaptureRefused -> throw IllegalStateException(REFUSED_MESSAGE)
             // Only if the window manager has no captureDisplay at all.
-            ?: runCatching { captureDirect(screenCapture, args, listener) }
+            else -> runCatching { captureDirect(screenCapture, args, listener) }
                 .onFailure { android.util.Log.w("FYIWSS", "direct capture failed: $it") }
                 .getOrNull()
-            ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
+        } ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
         return toSoftwareBitmap(buffer)
+    }
+
+    private class CaptureRefused : IllegalStateException(REFUSED_MESSAGE)
+
+    /**
+     * SynchronousScreenCaptureListener.getBuffer() waits 8 s by itself when the system never answers,
+     * which is what HyperOS does for protected windows. Wait for it on a side thread for a short time.
+     */
+    private fun readBufferQuickly(listener: Any): Any {
+        val result = java.util.concurrent.atomic.AtomicReference<Any?>()
+        val abandoned = java.util.concurrent.atomic.AtomicBoolean(false)
+        val done = java.util.concurrent.CountDownLatch(1)
+        thread(name = "snap-wait", isDaemon = true) {
+            val buffer = runCatching { readBuffer(listener) }.getOrNull()
+            if (abandoned.get()) {
+                runCatching { buffer?.javaClass?.getMethod("close")?.invoke(buffer) }
+            } else {
+                result.set(buffer)
+            }
+            done.countDown()
+        }
+        val answered = done.await(QUICK_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!answered) {
+            abandoned.set(true)
+            android.util.Log.w("FYIWSS", "no capture answer within $QUICK_WAIT_MS ms, system refused")
+            throw CaptureRefused()
+        }
+        return result.get()
+            ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
     }
 
     /**
@@ -221,7 +254,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         val method = service.javaClass.methods
             .firstOrNull { it.name == "captureDisplay" && it.parameterCount == 3 } ?: return null
         method.invoke(service, 0, args, listener)
-        return readBuffer(listener)
+        return readBufferQuickly(listener)
     }
 
     /** Fallback if the binder proxy disappears: call ScreenCapture.captureDisplay directly. */
@@ -235,7 +268,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
             buildWith(builder) ?: throw IllegalStateException("Cannot build ${wanted.name}")
         }
         method.invoke(null, directArgs, listener)
-        return readBuffer(listener)
+        return readBufferQuickly(listener)
     }
 
     private fun readBuffer(listener: Any): Any {
@@ -304,6 +337,12 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
     companion object {
         /** Bump whenever this file changes; Shizuku keeps the old helper across app updates otherwise. */
         const val HELPER_VERSION = 27
+
+        /** Normal captures answer in well under a second; HyperOS never answers for protected windows. */
+        private const val QUICK_WAIT_MS = 3000L
+        private const val REFUSED_MESSAGE =
+            "This phone's system refused to capture the protected screen. " +
+                "Some phone makers (for example Xiaomi with HyperOS) block this, and FYIWSS cannot get around it."
 
     }
 }
