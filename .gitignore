@@ -1,0 +1,26 @@
+# Signing keys (never commit)
+_working/release.keystore
+_working/release-keystore.properties
+*.jks
+*.keystore
+
+# Gradle
+.gradle/
+.kotlin/
+build/
+
+# Local Android SDK path
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Build outputs
+*.apk
+*.aab
+captures/
+
+# OS
+.DS_Store
+Thumbs.db
