@@ -35,6 +35,27 @@ internal object ShizukuController {
 
     fun allowed(): Boolean = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
 
+    fun requestPermission() = Shizuku.requestPermission(0)
+
+    /** [changed] runs whenever Shizuku starts, stops or answers a permission request. */
+    class Listener(changed: () -> Unit) {
+        private val received = Shizuku.OnBinderReceivedListener { changed() }
+        private val dead = Shizuku.OnBinderDeadListener { changed() }
+        private val permission = Shizuku.OnRequestPermissionResultListener { _, _ -> changed() }
+
+        fun add() {
+            Shizuku.addBinderReceivedListenerSticky(received)
+            Shizuku.addBinderDeadListener(dead)
+            Shizuku.addRequestPermissionResultListener(permission)
+        }
+
+        fun remove() {
+            Shizuku.removeBinderReceivedListener(received)
+            Shizuku.removeBinderDeadListener(dead)
+            Shizuku.removeRequestPermissionResultListener(permission)
+        }
+    }
+
     private fun args(context: Context) =
         Shizuku.UserServiceArgs(ComponentName(context.packageName, ScreenCaptureService::class.java.name))
             .daemon(false).processNameSuffix("capture").version(ScreenCaptureService.HELPER_VERSION)

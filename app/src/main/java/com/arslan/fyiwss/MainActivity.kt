@@ -1,0 +1,47 @@
+package com.arslan.fyiwss
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+
+class MainActivity : Activity() {
+
+    private val shizuku = ShizukuController.Listener { runOnUiThread(::render) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.main)
+        shizuku.add()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        render() // Shizuku may have been installed meanwhile
+    }
+
+    override fun onDestroy() {
+        shizuku.remove()
+        super.onDestroy()
+    }
+
+    private fun render() {
+        val openShizuku = { runCatching { startActivity(ShizukuController.openIntent(this)) }; Unit }
+        when {
+            !ShizukuController.installed(this) -> show(R.string.install_shizuku, R.string.get_shizuku, openShizuku)
+            !ShizukuController.running() -> show(R.string.start_shizuku, R.string.open_shizuku, openShizuku)
+            !ShizukuController.allowed() -> show(R.string.allow_in_shizuku, R.string.allow, ShizukuController::requestPermission)
+            else -> show(R.string.ready)
+        }
+    }
+
+    private fun show(status: Int, action: Int? = null, onClick: () -> Unit = {}) {
+        findViewById<TextView>(R.id.status).setText(status)
+        findViewById<Button>(R.id.action).apply {
+            visibility = if (action == null) View.GONE else View.VISIBLE
+            action?.let(::setText)
+            setOnClickListener { onClick() }
+        }
+    }
+}

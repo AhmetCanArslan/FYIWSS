@@ -11,4 +11,13 @@
     <string name="error_protected_video">This video is protected by the app and can\'t be captured.</string>
     <string name="error_helper_slow">The phone was too busy to take the capture. Try again.</string>
     <string name="error_capture_timeout">The system did not answer the capture request. The screen may be locked or off.</string>
+    <string name="ready">Shizuku connected. Ready to capture.</string>
+    <string name="tagline">Screenshots without the phone\'s own screenshot tool.</string>
+    <string name="install_shizuku">Install Shizuku</string>
+    <string name="get_shizuku">Get Shizuku</string>
+    <string name="start_shizuku">Start Shizuku</string>
+    <string name="open_shizuku">Open Shizuku</string>
+    <string name="allow_in_shizuku">Allow FYIWSS in Shizuku</string>
+    <string name="allow">Allow</string>
+    <string name="title" translatable="false">F@ck You, I Want to Screenshot</string>
 </resources>
