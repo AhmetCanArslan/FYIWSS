@@ -46,6 +46,11 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         exemptHiddenApis()
         val screenCapture = Class.forName("android.window.ScreenCapture")
 
+        // Android 17 also keeps the old path, renamed to ScreenCaptureInternal.
+        if (runCatching { Class.forName(INTERNAL_CLASS) }.isSuccess) {
+            return captureWithInternalApi()
+        }
+
         val listener = createCaptureListener(screenCapture)
         val args = buildCaptureArgs()
         val wms = runCatching { captureThroughWindowManager(args, listener) }
@@ -90,6 +95,43 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         }
         return result.get()
             ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
+    }
+
+    /**
+     * Android 17: IWindowManager.captureDisplay(displayId, ScreenCaptureInternal.DisplayCaptureArgs,
+     * ScreenCaptureInternal.ScreenCaptureListener). The classes were moved and renamed, but this is
+     * still the binder path where system_server performs the capture.
+     */
+    private fun captureWithInternalApi(): Bitmap {
+        val internalClass = Class.forName(INTERNAL_CLASS)
+        val builderClass = Class.forName("android.window.ScreenCaptureInternal\$DisplayCaptureArgs\$Builder")
+        val token = Class.forName("android.view.SurfaceControl").getMethod("getInternalDisplayToken").invoke(null)
+            ?: throw IllegalStateException("No internal display token")
+        val builder = builderClass.getDeclaredConstructor(IBinder::class.java)
+            .apply { isAccessible = true }.newInstance(token)
+        setBoolean(builder, "setCaptureSecureLayers", true)
+        setBoolean(builder, "setAllowProtected", true)
+        val args = builderClass.methods.first { it.name == "build" && it.parameterCount == 0 }.invoke(builder)
+
+        val listener = internalClass.getMethod("createSyncCaptureListener").invoke(null)
+            ?: throw IllegalStateException("No synchronous capture listener")
+        val service = windowManager()
+        val captureDisplay = service.javaClass.methods
+            .first { it.name == "captureDisplay" && it.parameterCount == 3 }
+        captureDisplay.invoke(service, 0, args, listener)
+        val buffer = readBuffer(listener)
+        android.util.Log.i("FYIWSS", "used ScreenCaptureInternal API")
+        return toSoftwareBitmap(buffer)
+    }
+
+    /** WindowManagerGlobal is not usable from a Shizuku helper on 17; go through ServiceManager. */
+    private fun windowManager(): Any {
+        val binder = Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java).invoke(null, "window") as? IBinder
+            ?: throw IllegalStateException("window service is not available")
+        return Class.forName("android.view.IWindowManager\$Stub")
+            .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            ?: throw IllegalStateException("IWindowManager is not available")
     }
 
     /**
@@ -344,5 +386,6 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
             "This phone's system refused to capture the protected screen. " +
                 "Some phone makers (for example Xiaomi with HyperOS) block this, and FYIWSS cannot get around it."
 
+        private const val INTERNAL_CLASS = "android.window.ScreenCaptureInternal"
     }
 }
