@@ -1,30 +1,42 @@
 # FYIWSS
 
-Android app (`com.arslan.fyiwss`) that captures any screen, including `FLAG_SECURE` ones, **without the phone's screenshot**.
+**F@ck You, I Want to Screenshot**
 
-Apps learn about a screenshot only from the phone's own screenshot (SystemUI): `Activity.ScreenCaptureCallback` (Android 14+) and a new image in `Pictures/Screenshots`. FYIWSS does not use the phone's screenshot, so the callback never fires. It does save to `Pictures/Screenshots`, so an app with photo access that watches that folder can notice. It captures through a shell helper (`ScreenCaptureService`, `IWindowManager.captureDisplay` / `screenCapture`) and saves to `Pictures/Screenshots/FYI_*.png`.
+Take screenshots of any app, including ones that block it, **without the app being told**. Apps with access to your photos can still notice the new file.
 
-## Triggers
+## How it works
 
-- **adb**: `adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver` (the receiver requires `DUMP`, which only the shell holds)
-- **Power + Volume down** (on/off switch in the app). FYIWSS replaces the phone's own screenshot here.
+Apps set `FLAG_SECURE` to keep their windows out of screenshots and screen recordings; those windows come out black. The flag is applied when the screen is composed for a capture, so FYIWSS does not remove it. It asks for a capture that includes secure windows:
 
-A small helper (`ScreenshotButtonService`) in Shizuku holds the power and volume buttons with `EVIOCGRAB`. It swallows the combination and hands every other press back to Android. There is no accessibility service, foreground service or notification; the helper sleeps in the kernel until a button is pressed. If it stops for any reason, the kernel gives the buttons back to Android.
+1. Shizuku starts a small FYIWSS helper with the same rights as `adb shell`. A normal app cannot make this request.
+2. The helper sets `captureSecureLayers` on the capture request and sends it to Android's window manager, using hidden system APIs.
+3. The window manager, part of the system itself, takes the capture. SurfaceFlinger (which composes the screen) accepts secure layers from it.
+4. The image is passed back to the app as a PNG and saved.
 
-Screenshots started any other way (quick settings, gestures, assistant, other apps) still go through the phone's own screenshot, and apps are told about those.
+The other app is not modified, and root is not required. It is not told either, because Android only reports screenshots taken with the phone's own screenshot tool.
+
+For **Power + Volume down**, a second helper takes over those buttons, keeps the combination for itself and passes every other press on to Android.
+
+## Usage
+
+Press **Power + Volume down**. The screenshot is saved to `Pictures/Screenshots`.
+
+Or from an intent:
+
+```bash
+adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver
+```
 
 ## Requirements
 
-Android 14+ for protected screens, plus Shizuku (started with its own Wireless debugging or root).
+Android 14+ and Shizuku.
 
-## Build
+## Limitations
 
-```bash
-./gradlew assembleRelease
-```
+- If another app uses the power or volume buttons, turn that off first, then switch the option in FYIWSS off and on.
+- DRM-protected video cannot be captured.
+- Some phones (for example Xiaomi with HyperOS) block capturing protected screens.
 
 ## License
 
-The launcher icon's Android robot is modified from work created and shared by Google, used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-
-GPL-3.0. Keep `LICENSE` and publish your source if you distribute the app.
+GPL-3.0. The launcher icon's Android robot is modified from work created and shared by Google, used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
