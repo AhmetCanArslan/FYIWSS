@@ -33,7 +33,7 @@ Android 14+ and Shizuku.
 
 ## Limitations
 
-- If another app uses the power or volume buttons, turn that off first, then switch the option in FYIWSS off and on.
+- If another app uses the power or volume buttons, turn that off first, then open FYIWSS again.
 - DRM-protected video cannot be captured.
 - Some phones (for example Xiaomi with HyperOS) block capturing protected screens.
 

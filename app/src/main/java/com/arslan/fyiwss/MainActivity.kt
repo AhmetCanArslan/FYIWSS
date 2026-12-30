@@ -38,6 +38,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Try again: whoever held the buttons may have let go.
+        if (ScreenshotButtons.failed) ScreenshotButtons.sync(this)
         render() // Shizuku may have been installed meanwhile
     }
 
