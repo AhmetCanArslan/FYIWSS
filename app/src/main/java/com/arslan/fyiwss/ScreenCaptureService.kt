@@ -59,25 +59,10 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
             return captureWithInternalApi()
         }
 
-        // Direct ScreenCapture.capture() (needs ApplicationSharedMemory, so usually fails in a helper).
-        if (params != null) {
-            return captureWithParamsApi(screenCapture, params)
-        }
-
         val listener = createCaptureListener(screenCapture)
         val args = buildCaptureArgs()
-        val wms = runCatching { captureThroughWindowManager(args, listener) }
-            .onFailure { android.util.Log.w("FYIWSS", "WMS capture failed: $it") }
-        val buffer = when {
-            wms.getOrNull() != null -> wms.getOrNull()
-            // HyperOS (Xiaomi 14, Android 15) refuses in system_server without calling the listener.
-            // Do not fall back to the direct call: from the shell uid it only returns black.
-            wms.exceptionOrNull() is CaptureRefused -> throw IllegalStateException(REFUSED_MESSAGE)
-            // Only if the window manager has no captureDisplay at all.
-            else -> runCatching { captureDirect(screenCapture, args, listener) }
-                .onFailure { android.util.Log.w("FYIWSS", "direct capture failed: $it") }
-                .getOrNull()
-        } ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
+        // HyperOS refuses in system_server without calling the listener; see [readBufferQuickly].
+        val buffer = captureThroughWindowManager(args, listener)
         return toSoftwareBitmap(buffer)
     }
 
@@ -284,36 +269,6 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
             ?: throw IllegalStateException("IWindowManager is not available")
     }
 
-    /** Last resort on 17: the direct call needs ApplicationSharedMemory, so it normally fails. */
-    private fun captureWithParamsApi(screenCapture: Class<*>, params: Any): Bitmap {
-        val capture = screenCapture.methods.first { it.name == "capture" && it.parameterCount == 3 }
-        val receiverInterface = Class.forName("android.os.OutcomeReceiver")
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var result: Any? = null
-        var error: Any? = null
-        val receiver = java.lang.reflect.Proxy.newProxyInstance(
-            receiverInterface.classLoader,
-            arrayOf(receiverInterface),
-        ) { _, method, args ->
-            when (method.name) {
-                "onResult" -> result = args?.getOrNull(0)
-                "onError" -> error = args?.getOrNull(0)
-            }
-            latch.countDown()
-            null
-        }
-        val executor = java.util.concurrent.Executor { it.run() }
-        capture.invoke(null, params, executor, receiver)
-        latch.await(15, java.util.concurrent.TimeUnit.SECONDS)
-        val outcome = result
-            ?: throw IllegalStateException(
-                "ScreenCapture.capture returned no result" + if (error != null) " (error code $error)" else "",
-            )
-        val buffer = outcome.javaClass.getMethod("getHardwareBuffer").invoke(outcome)
-            ?: throw IllegalStateException("The system returned no screenshot (the screen may be off or locked)")
-        return hardwareBufferToBitmap(buffer)
-    }
-
     private fun hardwareBufferToBitmap(buffer: Any): Bitmap {
         val hardware = buffer as android.hardware.HardwareBuffer
         try {
@@ -331,30 +286,12 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
     }
 
     /** ScreenCapture.CaptureArgs.Builder on Android 14-16. */
-    private fun buildCaptureArgs(): Any =
-        buildWith(Class.forName("android.window.ScreenCapture\$CaptureArgs\$Builder"))
-            ?: throw IllegalStateException("Cannot build the capture arguments")
-
-    private fun buildWith(builderClass: Class<*>): Any? {
-        val builder = newBuilder(builderClass) ?: return null
+    private fun buildCaptureArgs(): Any {
+        val builderClass = Class.forName("android.window.ScreenCapture\$CaptureArgs\$Builder")
+        val builder = builderClass.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
         setBoolean(builder, "setCaptureSecureLayers", true)
         setBoolean(builder, "setAllowProtected", true)
-        return runCatching {
-            builderClass.methods.first { it.name == "build" && it.parameterCount == 0 }.invoke(builder)
-        }.getOrNull()
-    }
-
-    private fun newBuilder(builderClass: Class<*>): Any? {
-        runCatching {
-            builderClass.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
-        }.getOrNull()?.let { return it }
-        // DisplayCaptureArgs.Builder (and some builds of CaptureArgs.Builder) take a display token.
-        return runCatching {
-            val token = Class.forName("android.view.SurfaceControl")
-                .getMethod("getInternalDisplayToken").invoke(null)
-            builderClass.getDeclaredConstructor(IBinder::class.java)
-                .apply { isAccessible = true }.newInstance(token)
-        }.getOrNull()
+        return builderClass.methods.first { it.name == "build" && it.parameterCount == 0 }.invoke(builder)!!
     }
 
     private fun setBoolean(target: Any, name: String, value: Boolean) {
@@ -370,26 +307,13 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
             ?: throw IllegalStateException("No synchronous capture listener")
 
     /** The path that works on 14+: system_server performs the capture, so the uid check passes. */
-    private fun captureThroughWindowManager(args: Any, listener: Any): Any? {
+    private fun captureThroughWindowManager(args: Any, listener: Any): Any {
         val service = Class.forName("android.view.WindowManagerGlobal")
             .getMethod("getWindowManagerService").invoke(null)
         val method = service.javaClass.methods
-            .firstOrNull { it.name == "captureDisplay" && it.parameterCount == 3 } ?: return null
+            .firstOrNull { it.name == "captureDisplay" && it.parameterCount == 3 }
+            ?: throw IllegalStateException("The window manager cannot capture the screen on this device")
         method.invoke(service, 0, args, listener)
-        return readBufferQuickly(listener)
-    }
-
-    /** Fallback if the binder proxy disappears: call ScreenCapture.captureDisplay directly. */
-    private fun captureDirect(screenCapture: Class<*>, args: Any, listener: Any): Any? {
-        val method = screenCapture.methods
-            .firstOrNull { it.name == "captureDisplay" && it.parameterCount == 2 } ?: return null
-        // It takes DisplayCaptureArgs, not the CaptureArgs the window manager takes.
-        val wanted = method.parameterTypes[0]
-        val directArgs = if (wanted.isInstance(args)) args else {
-            val builder = Class.forName(wanted.name + "\$Builder")
-            buildWith(builder) ?: throw IllegalStateException("Cannot build ${wanted.name}")
-        }
-        method.invoke(null, directArgs, listener)
         return readBufferQuickly(listener)
     }
 
