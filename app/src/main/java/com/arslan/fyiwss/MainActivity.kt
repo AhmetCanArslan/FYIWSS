@@ -1,6 +1,8 @@
 package com.arslan.fyiwss
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -13,6 +15,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
+        findViewById<Button>(R.id.copy).setOnClickListener {
+            val command = getString(R.string.adb_command)
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", command))
+        }
         shizuku.add()
     }
 
