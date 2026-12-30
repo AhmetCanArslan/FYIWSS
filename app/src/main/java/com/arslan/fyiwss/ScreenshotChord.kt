@@ -1,0 +1,82 @@
+package com.arslan.fyiwss
+
+/**
+ * Decides what happens to the grabbed buttons, apart from Android so it can be tested. Power and
+ * volume down pressed within [WINDOW_MS] of each other call [fire] and never reach the system.
+ * Every other press goes on through [send]. Codes and values are the kernel's, times are in ms.
+ */
+internal class ScreenshotChord(
+    private val interactive: () -> Boolean,
+    private val send: (code: Int, value: Int) -> Unit,
+    private val fire: () -> Unit,
+) {
+    private enum class State { Waiting, Sent, Swallowed }
+    private class Key(var state: State, var due: Long)
+
+    private val keys = HashMap<Int, Key>()
+
+    /** When [onTimeout] has to run next, or null when nothing is waiting. */
+    val due: Long? get() = keys.values.minOfOrNull { it.due }?.takeIf { it != NEVER }
+
+    /** The kernel's own repeats are ignored; [onTimeout] makes them. */
+    fun onKey(code: Int, value: Int, now: Long) {
+        when (value) {
+            DOWN -> press(code, now)
+            UP -> release(code)
+        }
+    }
+
+    fun onTimeout(now: Long) {
+        for ((code, key) in keys) {
+            if (now < key.due) continue
+            if (key.state == State.Waiting) {
+                forward(code, key, now)
+            } else {
+                key.due = now + REPEAT_MS
+                send(code, REPEAT)
+            }
+        }
+    }
+
+    private fun press(code: Int, now: Long) {
+        val key = Key(State.Waiting, now + WINDOW_MS)
+        keys[code] = key
+        // Screen off: pass on at once, the phone may go back to sleep before the window ends.
+        if (code == VOLUME_UP || !interactive()) return forward(code, key, now)
+        val other = keys[if (code == POWER) VOLUME_DOWN else POWER]
+        if (other?.state != State.Waiting) return
+        for (it in listOf(key, other)) {
+            it.state = State.Swallowed
+            it.due = NEVER
+        }
+        fire()
+    }
+
+    private fun release(code: Int) {
+        val key = keys.remove(code) ?: return
+        if (key.state == State.Waiting) send(code, DOWN)
+        if (key.state != State.Swallowed) send(code, UP)
+    }
+
+    private fun forward(code: Int, key: Key, now: Long) {
+        key.state = State.Sent
+        key.due = if (code == POWER) NEVER else now + REPEAT_START_MS
+        send(code, DOWN)
+    }
+
+    companion object {
+        const val VOLUME_DOWN = 114
+        const val VOLUME_UP = 115
+        const val POWER = 116
+
+        const val UP = 0
+        const val DOWN = 1
+        const val REPEAT = 2
+
+        /** The same window Android uses for its own key combinations. */
+        const val WINDOW_MS = 150L
+        private const val REPEAT_START_MS = 400L
+        private const val REPEAT_MS = 50L
+        private const val NEVER = Long.MAX_VALUE
+    }
+}
