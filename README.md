@@ -11,7 +11,7 @@ Apps set `FLAG_SECURE` to keep their windows out of screenshots and screen recor
 1. Shizuku starts a small FYIWSS helper with the same rights as `adb shell`. A normal app cannot make this request.
 2. The helper sets `captureSecureLayers` on the capture request and sends it to Android's window manager, using hidden system APIs.
 3. The window manager, part of the system itself, takes the capture. SurfaceFlinger (which composes the screen) accepts secure layers from it.
-4. The image is passed back to the app as a PNG and saved.
+4. The image is passed back to the app as a JPEG and saved.
 
 The other app is not modified, and root is not required. It is not told either, because Android only reports screenshots taken with the phone's own screenshot tool.
 

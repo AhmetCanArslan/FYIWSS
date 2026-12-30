@@ -28,7 +28,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         thread(name = "snap-writer") {
             try {
                 ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)) {
                         throw IllegalStateException("Could not encode the screenshot")
                     }
                 }
@@ -350,7 +350,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
     companion object {
         /** Bump whenever this file changes; Shizuku keeps the old helper across app updates otherwise. */
-        const val HELPER_VERSION = 30
+        const val HELPER_VERSION = 31
 
         /** Normal captures answer in well under a second; HyperOS never answers for protected windows. */
         private const val QUICK_WAIT_MS = 3000L

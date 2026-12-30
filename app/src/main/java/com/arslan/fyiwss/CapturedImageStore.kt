@@ -9,16 +9,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Saves a PNG in Pictures/Screenshots. Apps with photo access that watch this folder can notice it. */
+/** Saves a JPEG in Pictures/Screenshots. Apps with photo access that watch this folder can notice it. */
 object CapturedImageStore {
 
     data class Saved(val name: String, val bytes: Long)
 
     fun save(context: Context, write: (OutputStream) -> Long): Saved {
-        val name = "Screenshot-${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())}.png"
+        val name = "Screenshot_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.jpg"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Screenshots")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
