@@ -15,7 +15,7 @@ object CapturedImageStore {
     data class Saved(val name: String, val bytes: Long)
 
     fun save(context: Context, write: (OutputStream) -> Long): Saved {
-        val name = "FYI_${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())}.png"
+        val name = "Screenshot-${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())}.png"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
