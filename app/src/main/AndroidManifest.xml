@@ -9,6 +9,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FYIWSS">
 
+        <!-- adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver. DUMP: the shell has it, apps cannot. -->
+        <receiver
+            android:name=".CaptureReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
