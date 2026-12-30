@@ -78,7 +78,8 @@ object CaptureClient {
                     picture.outputStream().use { input.copyTo(it) }
                 }
                 // The system's tool saves it and shows its own preview, so there is nothing left to do.
-                if (picture.length() > 0 && PreviewActivity.screenshot(context, svc)) return null
+                val preview = ScreenshotButtons.settings(context).getBoolean("preview", true)
+                if (preview && picture.length() > 0 && PreviewActivity.screenshot(context, svc)) return null
                 val saved = CapturedImageStore.save(context) { out -> picture.inputStream().use { it.copyTo(out) } }
                 Log.i(TAG, "snap: saved ${saved.name}")
             } finally {

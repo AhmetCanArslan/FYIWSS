@@ -52,6 +52,15 @@
             android:textColor="?android:attr/colorError" />
 
         <Switch
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:minHeight="48dp"
+            android:text="@string/preview_switch"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <Switch
             android:id="@+id/toast"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

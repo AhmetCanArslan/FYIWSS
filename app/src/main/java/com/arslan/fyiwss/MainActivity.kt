@@ -28,6 +28,11 @@ class MainActivity : Activity() {
                 render()
             }
         }
+        findViewById<Switch>(R.id.preview).apply {
+            val settings = ScreenshotButtons.settings(context)
+            isChecked = settings.getBoolean("preview", true)
+            setOnCheckedChangeListener { _, on -> settings.edit().putBoolean("preview", on).apply() }
+        }
         findViewById<Switch>(R.id.toast).apply {
             val settings = ScreenshotButtons.settings(context)
             isChecked = settings.getBoolean("toast", true)

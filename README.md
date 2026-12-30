@@ -21,7 +21,7 @@ For **Power + Volume down**, a second helper takes over those buttons, keeps the
 
 Press **Power + Volume down**. The screenshot is saved to `Pictures/Screenshots`.
 
-To get the phone's own screenshot preview, FYIWSS shows the capture full screen for a moment and screenshots that. The app behind is paused for that moment.
+To get the phone's own screenshot preview, FYIWSS shows the capture full screen for a moment and screenshots that. The app behind is paused for that moment. Turn **Show the system screenshot preview** off to save without it.
 
 Or from shell:
 
