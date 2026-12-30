@@ -8,7 +8,6 @@
     <string name="error_create_file">Could not create the image file</string>
     <string name="error_open_file">Could not open the image file</string>
     <string name="error_empty_capture">The capture came back empty</string>
-    <string name="error_secure_refused">The system refused to capture this screen. Android 12-13 allow secure layers only for system apps; use Android 14+.</string>
     <string name="error_protected_video">This video is protected by the app and can\'t be captured.</string>
     <string name="error_helper_slow">The phone was too busy to take the capture. Try again.</string>
     <string name="error_capture_timeout">The system did not answer the capture request. The screen may be locked or off.</string>

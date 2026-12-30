@@ -1,7 +1,6 @@
 package com.arslan.fyiwss
 
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import java.lang.reflect.InvocationTargetException
@@ -19,7 +18,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
     override fun capture(): ParcelFileDescriptor {
         val bitmap = try {
-            if (Build.VERSION.SDK_INT >= 34) captureWithScreenCapture() else captureWithSurfaceControl()
+            captureWithScreenCapture()
         } catch (e: InvocationTargetException) {
             throw IllegalStateException("Capture failed: ${e.targetException}")
         } catch (e: ReflectiveOperationException) {
@@ -531,38 +530,6 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
         }
     }
 
-    /** Android 12 to 13: SurfaceControl.captureDisplay with DisplayCaptureArgs. */
-    private fun captureWithSurfaceControl(): Bitmap {
-        exemptHiddenApis()
-        val surfaceControl = Class.forName("android.view.SurfaceControl")
-        val token = surfaceControl.getMethod("getInternalDisplayToken").invoke(null)
-            ?: throw IllegalStateException("No internal display token")
-        val builderClass = Class.forName("android.view.SurfaceControl\$DisplayCaptureArgs\$Builder")
-        val ctor = builderClass.getDeclaredConstructor(IBinder::class.java).apply { isAccessible = true }
-        val builder = ctor.newInstance(token)
-        builderClass.getMethod("setCaptureSecureLayers", Boolean::class.javaPrimitiveType).invoke(builder, true)
-        // Android 13 refuses secure layers as "FB is protected" unless protected content is allowed too.
-        allowProtected(builder)
-        val args = builderClass.getMethod("build").invoke(builder)
-        val argsClass = Class.forName("android.view.SurfaceControl\$DisplayCaptureArgs")
-        val buffer = surfaceControl.getMethod("captureDisplay", argsClass).invoke(null, args)
-            ?: throw IllegalStateException(
-                "The system refused to capture this screen. SurfaceFlinger allows secure layers only " +
-                    "for the system and graphics uids or apps holding CAPTURE_BLACKOUT_CONTENT (signature " +
-                    "permission). Android 12-13 have no system-server proxy for this request, so the shell " +
-                    "user (uid ${android.os.Process.myUid()}) cannot pass - and root is uid 0, which is not " +
-                    "on that allowlist either. Use Android 14+, or an LSPosed/Magisk module that removes " +
-                    "FLAG_SECURE before the app renders.",
-            )
-        return toSoftwareBitmap(buffer)
-    }
-
-    private fun allowProtected(builder: Any) {
-        runCatching {
-            builder.javaClass.methods.first { it.name == "setAllowProtected" }.invoke(builder, true)
-        }.onFailure { android.util.Log.w("FYIWSS", "setAllowProtected unavailable: $it; methods=" + builder.javaClass.methods.map { m -> m.name }.filter { n -> n.startsWith("set") }) }
-    }
-
     private fun toSoftwareBitmap(screenshotHardwareBuffer: Any): Bitmap {
         val hardware = screenshotHardwareBuffer.javaClass.getMethod("asBitmap").invoke(screenshotHardwareBuffer) as Bitmap
         return try {
@@ -575,7 +542,7 @@ class ScreenCaptureService : IScreenCaptureHelper.Stub() {
 
     companion object {
         /** Bump whenever this file changes; Shizuku keeps the old helper across app updates otherwise. */
-        const val HELPER_VERSION = 28
+        const val HELPER_VERSION = 29
 
         /** Normal captures answer in well under a second; HyperOS never answers for protected windows. */
         private const val QUICK_WAIT_MS = 3000L

@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         applicationId = "com.arslan.fyiwss"
-        minSdk = 31
+        minSdk = 34
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"

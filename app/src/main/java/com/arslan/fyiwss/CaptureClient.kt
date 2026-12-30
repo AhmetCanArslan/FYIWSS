@@ -87,8 +87,6 @@ object CaptureClient {
             if (e is RemoteException) disconnect(context)
             val detail = e.message ?: e.javaClass.simpleName
             when {
-                detail.contains("SurfaceFlinger allows secure layers only") ->
-                    context.getString(R.string.error_secure_refused)
                 // DRM video comes back in a buffer that only the display hardware may read.
                 detail.contains("protected buffers") ->
                     context.getString(R.string.error_protected_video)
