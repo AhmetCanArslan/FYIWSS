@@ -73,6 +73,10 @@ android {
     packaging { resources.excludes += listOf("kotlin/**", "META-INF/**", "DebugProbesKt.bin", "kotlin-tooling-metadata.json") }
     dependenciesInfo { includeInApk = false }
 
+    buildFeatures {
+        aidl = true
+    }
+
     applicationVariants.all {
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
