@@ -4,6 +4,8 @@
 
 Take screenshots of any app, including ones that block it, **without the app being told**. Apps with access to your photos can still notice the new file.
 
+<p align="center"><img src="screenshots/main.png" width="300" alt="FYIWSS with the system screenshot preview"></p>
+
 ## How it works
 
 Apps set `FLAG_SECURE` to keep their windows out of screenshots and screen recordings; those windows come out black. The flag is applied when the screen is composed for a capture, so FYIWSS does not remove it. It asks for a capture that includes secure windows:
