@@ -103,16 +103,30 @@ class ScreenshotChordTest {
     private fun device(n: Int, keys: String) =
         "add device $n: /dev/input/event$n\n  name:     \"dev$n\"\n  events:\n$keys  input props:\n    <none>\n"
 
+    private fun paths(getevent: String) = ScreenshotChord.buttonDevices(getevent)?.map { it.path }
+
     @Test fun `only devices with nothing but power and volume keys are taken`() {
         val touch = device(4, "    KEY (0001): 008f  0145  014a \n    ABS (0003): 0000  : value 0, min 0, max 4095\n")
         val split = device(2, "    KEY (0001): 0072 \n") + touch + device(1, "    KEY (0001): 0074 \n") + device(0, "    KEY (0001): 0073 \n")
-        assertEquals(listOf("/dev/input/event2", "/dev/input/event1", "/dev/input/event0"), ScreenshotChord.buttonDevices(split))
-        assertEquals(listOf("/dev/input/event3"), ScreenshotChord.buttonDevices(touch + device(3, "    KEY (0001): 0072  0073  0074 \n    SW  (0005): 0000 \n")))
+        assertEquals(listOf("/dev/input/event2", "/dev/input/event1", "/dev/input/event0"), paths(split))
+        assertEquals(listOf("/dev/input/event3"), paths(touch + device(3, "    KEY (0001): 0072  0073  0074 \n    SW  (0005): 0000 \n")))
+    }
+
+    /** Tecno Camon 40 Pro: touchscreen, headset, gestures, power with an extra key, volume. */
+    @Test fun `a button that shares its device is taken from the one with the fewest other keys`() {
+        val listing = device(4, "    KEY (0001): 0011  0074  00be \n                00c3  014a \n    ABS (0003): 002f  : value 8, min 0, max 9\n") +
+            device(3, "    KEY (0001): 0072  0073  00a4  0246 \n    SW  (0005): 0002  0004 \n") +
+            device(2, "    KEY (0001): 001c  0066  0074  008b \n                008f  00fe \n") +
+            device(0, "    KEY (0001): 0074  025d \n") + device(1, "    KEY (0001): 0072  0073 \n")
+        val found = ScreenshotChord.buttonDevices(listing)!!
+        assertEquals(listOf("/dev/input/event0", "/dev/input/event1"), found.map { it.path })
+        assertEquals(listOf(listOf(0x25d), emptyList()), found.map { it.others })
+        assertEquals("dev0", found[0].name)
     }
 
     @Test fun `no devices while a key is held or one is missing`() {
         assertNull(ScreenshotChord.buttonDevices(device(1, "    KEY (0001): 0074*\n") + device(2, "    KEY (0001): 0072 \n")))
-        assertNull(ScreenshotChord.buttonDevices(device(1, "    KEY (0001): 0074 \n") + device(2, "    KEY (0001): 0072  02fe \n")))
+        assertNull(ScreenshotChord.buttonDevices(device(1, "    KEY (0001): 0074 \n") + device(2, "    KEY (0001): 0073 \n")))
         assertNull(ScreenshotChord.buttonDevices(""))
     }
 }

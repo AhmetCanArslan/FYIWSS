@@ -3,6 +3,7 @@ package com.arslan.fyiwss
 import android.content.Context
 import android.hardware.input.InputManager
 import android.os.Binder
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT
@@ -19,9 +20,11 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import java.io.File
 import java.io.FileDescriptor
+import java.io.Writer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.system.exitProcess
+import org.json.JSONObject
 
 /**
  * Takes Power + Volume down over from the system. Runs as the shell user in a Shizuku process of
@@ -64,25 +67,51 @@ class ScreenshotButtonService(private val context: Context) : Binder() {
             return
         }
         val ioctl = Os::class.java.getMethod("ioctlInt", FileDescriptor::class.java, Int::class.java)
-        for (path in devices) {
-            val fd = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+        for (device in devices) {
+            val fd = ParcelFileDescriptor.open(File(device.path), ParcelFileDescriptor.MODE_READ_ONLY)
             ioctl.invoke(null, fd.fileDescriptor, EVIOCGRAB) // fails when another app holds the button
+            val others = if (device.others.isEmpty()) null else openTwin(device)
             // The lambda keeps fd open: closing it would give the button back.
             thread.looper.queue.addOnFileDescriptorEventListener(fd.fileDescriptor, EVENT_INPUT) { _, _ ->
-                orExit { read(fd) }
+                orExit { read(fd, others) }
                 EVENT_INPUT
             }
         }
-        Log.i(TAG, "buttons: holding $devices")
+        Log.i(TAG, "buttons: holding ${devices.map { it.path }}")
     }
 
-    private fun read(fd: ParcelFileDescriptor) {
+    /**
+     * A virtual device for the other keys of a grabbed one. It has the same name, so that Android
+     * uses the same key layout for it, and is gone when this process ends.
+     */
+    private fun openTwin(device: ScreenshotChord.Companion.Device): Writer {
+        val process = ProcessBuilder("uinput", "-").redirectErrorStream(true).redirectOutput(File("/dev/null")).start()
+        // Android 14 only knows usb and bluetooth, whose keys also wake the screen.
+        val bus = if (Build.VERSION.SDK_INT > Build.VERSION_CODES.UPSIDE_DOWN_CAKE) "host" else "usb"
+        return process.outputStream.writer().apply {
+            // 100 and 101 are UI_SET_EVBIT and UI_SET_KEYBIT.
+            write(
+                """{"id":1,"command":"register","name":${JSONObject.quote(device.name)},"vid":0,"pid":0,"bus":"$bus",""" +
+                    """"configuration":[{"type":100,"data":[$EV_KEY]},{"type":101,"data":${device.others}}]}""" + "\n",
+            )
+            flush()
+        }
+    }
+
+    private fun read(fd: ParcelFileDescriptor, others: Writer?) {
         val buffer = ByteBuffer.allocate(EVENT_SIZE * 64).order(ByteOrder.nativeOrder())
         val size = Os.read(fd.fileDescriptor, buffer.array(), 0, buffer.capacity())
         check(size > 0) { "button device is gone" }
         for (at in 0 until size step EVENT_SIZE) {
             if (buffer.getShort(at + TIME_SIZE).toInt() != EV_KEY) continue
-            chord.onKey(buffer.getShort(at + TIME_SIZE + 2).toInt(), buffer.getInt(at + TIME_SIZE + 4), SystemClock.uptimeMillis())
+            val code = buffer.getShort(at + TIME_SIZE + 2).toInt()
+            val value = buffer.getInt(at + TIME_SIZE + 4)
+            if (code in KEY_CODES) {
+                chord.onKey(code, value, SystemClock.uptimeMillis())
+            } else {
+                others?.write("""{"id":1,"command":"inject","events":[$EV_KEY,$code,$value,0,0,0]}""" + "\n")
+                others?.flush()
+            }
         }
         schedule()
     }
@@ -125,7 +154,7 @@ class ScreenshotButtonService(private val context: Context) : Binder() {
 
     companion object {
         /** Raise it when this class or [ScreenshotChord] changes, so Shizuku replaces the running one. */
-        const val VERSION = 1
+        const val VERSION = 2
 
         private const val TAG = "FYIWSS"
         private const val SHIZUKU_DESTROY = 16777115
