@@ -39,6 +39,18 @@ class ScreenshotChordTest {
         assertNull(chord.due)
     }
 
+    @Test fun `the second press of a double press is not held back`() {
+        chord.onKey(POWER, DOWN, 0)
+        chord.onKey(POWER, UP, 100)
+        sent.clear()
+        chord.onKey(POWER, DOWN, 250)
+        assertEquals(listOf(POWER to DOWN), sent)
+        chord.onKey(POWER, UP, 350)
+        sent.clear()
+        chord.onKey(POWER, DOWN, 1_000)
+        assertEquals(emptyList<Pair<Int, Int>>(), sent)
+    }
+
     @Test fun `a held power key goes down after the window and does not repeat`() {
         chord.onKey(POWER, DOWN, 0)
         assertEquals(150L, chord.due)

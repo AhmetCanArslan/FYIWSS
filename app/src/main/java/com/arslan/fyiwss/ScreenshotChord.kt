@@ -14,6 +14,7 @@ internal class ScreenshotChord(
     private class Key(var state: State, var due: Long)
 
     private val keys = HashMap<Int, Key>()
+    private var powerTapped: Long? = null
 
     /** When [onTimeout] has to run next, or null when nothing is waiting. */
     val due: Long? get() = keys.values.minOfOrNull { it.due }?.takeIf { it != NEVER }
@@ -22,7 +23,7 @@ internal class ScreenshotChord(
     fun onKey(code: Int, value: Int, now: Long) {
         when (value) {
             DOWN -> press(code, now)
-            UP -> release(code)
+            UP -> release(code, now)
         }
     }
 
@@ -42,7 +43,10 @@ internal class ScreenshotChord(
         val key = Key(State.Waiting, now + WINDOW_MS)
         keys[code] = key
         // Screen off: pass on at once, the phone may go back to sleep before the window ends.
-        if (code == VOLUME_UP || !interactive()) return forward(code, key, now)
+        // A further press of a double press goes on at once too: holding it back widens the gap
+        // the system sees, past what some phones (Samsung) allow.
+        val again = code == POWER && powerTapped?.let { now - it < MULTI_PRESS_MS } == true
+        if (code == VOLUME_UP || again || !interactive()) return forward(code, key, now)
         val other = keys[if (code == POWER) VOLUME_DOWN else POWER]
         if (other?.state != State.Waiting) return
         for (it in listOf(key, other)) {
@@ -52,8 +56,9 @@ internal class ScreenshotChord(
         fire()
     }
 
-    private fun release(code: Int) {
+    private fun release(code: Int, now: Long) {
         val key = keys.remove(code) ?: return
+        if (code == POWER && key.state != State.Swallowed) powerTapped = now
         if (key.state == State.Waiting) send(code, DOWN)
         if (key.state != State.Swallowed) send(code, UP)
     }
@@ -75,6 +80,7 @@ internal class ScreenshotChord(
 
         /** The same window Android uses for its own key combinations. */
         const val WINDOW_MS = 150L
+        private const val MULTI_PRESS_MS = 300L
         private const val REPEAT_START_MS = 400L
         private const val REPEAT_MS = 50L
         private const val NEVER = Long.MAX_VALUE
