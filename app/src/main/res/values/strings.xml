@@ -21,7 +21,7 @@
     <string name="allow_in_shizuku">Allow FYIWSS in Shizuku</string>
     <string name="allow">Allow</string>
     <string name="buttons_switch">Override original screenshot behaviour</string>
-    <string name="buttons_failed">Couldn\'t take over the buttons. Another app may be using them.</string>
+    <string name="buttons_failed">Couldn\'t take over the buttons. Another app may be using them, or this phone is not supported.</string>
     <string name="title" translatable="false">F@ck You, I Want to Screenshot</string>
     <string name="adb_command" translatable="false">adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver</string>
     <string name="copy">Copy</string>

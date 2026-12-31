@@ -3,7 +3,9 @@ package com.arslan.fyiwss
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 
 /** The in-app switch for [ScreenshotButtonService]. */
 internal object ScreenshotButtons : ServiceConnection {
@@ -34,7 +36,8 @@ internal object ScreenshotButtons : ServiceConnection {
     }
 
     override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-        failed = false
+        // It tries for about 10 s to take the buttons and ends if it can't, so ask again after that.
+        Handler(Looper.getMainLooper()).postDelayed({ if (binder.pingBinder()) failed = false }, 15_000)
     }
 
     override fun onServiceDisconnected(name: ComponentName) {
