@@ -45,6 +45,10 @@ Android 14+ and Shizuku.
 
 FYIWSS is an experimental project made for learning and testing. It comes with no warranty, and you use it at your own risk. You are responsible for following the law and the terms of the apps you use it with; do not capture or share content you have no right to. The developer is not liable for any damage or consequences, to the extent permitted by law. Not affiliated with Google or Shizuku.
 
+## Credits
+
+- [jimmychanii/CaptureSecureScreen](https://github.com/jimmychanii/CaptureSecureScreen)
+
 ## License
 
 GPL-3.0.
