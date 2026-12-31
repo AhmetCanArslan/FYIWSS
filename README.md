@@ -52,4 +52,4 @@ FYIWSS is an experimental project made for learning and testing. It comes with n
 
 ## License
 
-GPL-3.0. The launcher icon's Android robot is modified from work created and shared by Google, used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+GPL-3.0.
