@@ -2,7 +2,7 @@
 
 **F@ck You, I Want to Screenshot**
 
-Take screenshots of any app, including ones that block it, **without the app being told**. Apps with access to your photos can still notice the new file.
+Bypass FLAG_SECURE and ake screenshots of any app.
 
 <p align="center"><img src="screenshots/main.png" width="300" alt="FYIWSS with the system screenshot preview"></p>
 
@@ -34,12 +34,6 @@ adb shell am broadcast -n com.arslan.fyiwss/.CaptureReceiver
 ## Requirements
 
 Android 14+ and Shizuku.
-
-## Limitations
-
-- If another app uses the power or volume buttons, turn that off first, then open FYIWSS again.
-- DRM-protected video cannot be captured.
-- Some phones (for example Xiaomi with HyperOS) block capturing protected screens.
 
 ## Disclaimer
 
